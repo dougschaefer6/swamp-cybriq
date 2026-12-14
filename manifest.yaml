@@ -22,3 +22,7 @@ workflows:
   - cybriq-connectivity-health.yaml
 skills:
   - cybriq
+
+# Resolve models, workflows and skills relative to this manifest (repo-root layout).
+paths:
+  base: manifest
