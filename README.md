@@ -1,15 +1,16 @@
 # @dougschaefer/cybriq
 
-A swamp model for a **CybrIQ (Sepio)** asset-visibility / hardware-access-control
-platform — rogue-device detection, MAC fingerprinting, and switch-port risk. It
-authenticates with the platform's local login, then reads inventory and risk
-state or creates governance objects over the REST + GraphQL API.
+A swamp model for a **CybrIQ (Sepio)** asset-visibility and hardware-access-control
+platform, the kind of system that handles rogue-device detection, MAC
+fingerprinting and switch-port risk. It authenticates with the platform's local
+login, then reads inventory and risk state or creates governance objects over the
+REST and GraphQL API.
 
 ## Authentication
 
 The platform's published OpenAPI spec declares no security scheme, but the web
 UI authenticates with a local login that returns a short-lived (~15 minute)
-bearer JWT:
+bearer JWT, and this model uses that same login:
 
 ```
 POST /prime/webui/Auth/LocalLogin {username, password}
@@ -17,10 +18,16 @@ POST /prime/webui/Auth/LocalLogin {username, password}
 ```
 
 Every call then carries `Authorization: Bearer <token>`. The model is stateless
-— it logs in fresh on each method call (login is cheap), so there is no token to
+and logs in fresh on each method call (login is cheap), so there is no token to
 cache or refresh. Credentials live in `globalArguments` and resolve from a vault.
 
 ## Methods
+
+The methods cover a health check, the asset and risk reads behind the platform's
+dashboards, listings of the governance objects (policies, scopes, tags, user
+attributes, alarm destinations), four create methods that change platform state,
+and a generic passthrough for anything else. The mutating methods are marked in
+the table.
 
 | Method | Description |
 | --- | --- |
@@ -42,11 +49,15 @@ cache or refresh. Credentials live in `globalArguments` and resolve from a vault
 | `apiRequest` | Generic authenticated request to any REST endpoint or the GraphQL layer |
 
 Read methods write a generic `collection` resource (`kind`, `count`, `items`,
-`raw`); mutating methods write a `mutationResult`. `apiRequest` lets you reach
-any endpoint the dedicated methods don't cover — it is the escape hatch for the
-full API surface.
+`raw`), and mutating methods write a `mutationResult`. `apiRequest` reaches any
+endpoint the dedicated methods don't cover, which makes it the escape hatch for
+the full API surface.
 
 ## Global arguments
+
+The model takes its connection details as global arguments, and the credentials
+should always resolve from a vault rather than sit in the definition as
+literals.
 
 | Field | Required | Description |
 | --- | --- | --- |
@@ -56,6 +67,9 @@ full API surface.
 | `timeoutMs` | no | Per-request timeout, default `30000` |
 
 ### Example definition
+
+A minimal definition points at the instance and pulls both credentials from a
+vault:
 
 ```yaml
 type: "@dougschaefer/cybriq"
@@ -68,6 +82,11 @@ globalArguments:
 ```
 
 ## Usage
+
+Every method runs through `swamp model method run`, and passing `--json` returns
+the stored resource so it can be piped into other tooling. The examples move from
+a health check through inventory and risk reads to a governance write and the
+generic passthrough:
 
 ```bash
 # Health check + account/license
@@ -88,14 +107,16 @@ swamp model method run cybriq apiRequest --input '{"method":"GET","path":"/prime
 
 ## Security
 
-- Credentials resolve from a vault; `password` is marked sensitive and the bearer
-  token is never written to a resource.
-- All traffic is HTTPS. The model uses plain `fetch`, so the bundle has no native
-  dependencies.
-- `listAssets`, `apiRequest`, and the other read methods persist the API response
-  to swamp's local data store so you can inspect it. Treat that data directory as
-  you would any cache of platform output; it is not published or transmitted.
+Credentials resolve from a vault, `password` is marked sensitive, and the bearer
+token is never written to a resource. All traffic is HTTPS, and because the
+model uses plain `fetch`, the bundle has no native dependencies.
+
+The one thing to plan for is stored output. `listAssets`, `apiRequest` and the
+other read methods persist the API response to swamp's local data store so you
+can inspect it, and for an asset-visibility platform that response is a detailed
+map of your network's devices. Treat that data directory as you would any cache of
+platform output; it is not published or transmitted.
 
 ## License
 
-MIT — see [LICENSE.txt](LICENSE.txt).
+MIT. See [LICENSE.txt](LICENSE.txt).
